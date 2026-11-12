@@ -1,8 +1,10 @@
 from pathlib import Path
+import json
 
 import numpy as np
 
 from backend.app.embeddings.schemas import EmbeddingRecord
+from backend.app.ingestion.schemas import DocumentChunk
 from backend.app.retrieval.schemas import RetrievalResult
 from backend.app.retrieval.similarity import cosine_similarity
 
@@ -31,7 +33,7 @@ class LocalVectorStore:
 
         # Validate record types.
         if not all(isinstance(record, EmbeddingRecord) for record in records):
-            raise TypeError("All records must be embeddingRecord instances.")
+            raise TypeError("All records must be EmbeddingRecord instances.")
 
         # Extract chunk IDs.
         incoming_chunk_ids = [
@@ -287,3 +289,298 @@ class LocalVectorStore:
         self._records = updated_records
         self._embeddings = updated_embeddings
         self._embedding_dimension = incoming_dimension
+
+    def save(self, directory: str | Path) -> None:
+        """
+        Persist embeddings and document metadata to disk.
+        """
+
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+
+        embeddings_path = directory / "embeddings.npy"
+        metadata_path = directory / "metadata.json"
+
+        embeddings_temp_path = directory / "embeddings.npy.tmp"
+        metadata_temp_path = directory / "metadata.json.tmp"
+
+        # Prepare the embedding matrix.
+        if self._embeddings is None:
+            embeddings = np.empty((0,0), dtype=np.float32)
+        else:
+            embeddings = self._embeddings
+
+        # Prepare the document metadata.
+        metadata = {
+            "format_version": 1,
+            "embedding_dimension": self._embedding_dimension,
+            "record_count": len(self._records),
+            "records": [
+                {
+                    "chunk_id": record.chunk.chunk_id,
+                    "document_id": record.chunk.document_id,
+                    "document_version": record.chunk.document_version,
+                    "source_filename": record.chunk.source_filename,
+                    "page_number": record.chunk.page_number,
+                    "chunk_index": record.chunk.chunk_index,
+                    "start_char": record.chunk.start_char,
+                    "end_char": record.chunk.end_char,
+                    "text": record.chunk.text,
+                }
+                for record in self._records
+            ],
+        }
+
+        try:
+            # Write embeddings to a temporary file.
+            with embeddings_temp_path.open("wb") as file:
+                np.save(file, embeddings, allow_pickle=False)
+
+            # Write metadata to a temporary file.
+            with metadata_temp_path.open("w", encoding="utf-8") as file:
+                json.dump(metadata, file, indent=4, ensure_ascii=False)
+
+            # Replace the saved files after both temporary writes succeed.
+            metadata_temp_path.replace(metadata_path)
+            embeddings_temp_path.replace(embeddings_path)
+
+        finally:
+            # Clean up temporary files if they remain.
+            embeddings_temp_path.unlink(missing_ok=True)
+            metadata_temp_path.unlink(missing_ok=True)
+    @classmethod
+    def load(cls, directory: str | Path) -> "LocalVectorStore":
+        """
+        Load embeddings and document metadata from disk.
+        """
+
+        directory = Path(directory)
+
+        embeddings_path = directory / "embeddings.npy"
+        metadata_path = directory / "metadata.json"
+
+        # check that both the files exist.
+        if not embeddings_path.is_file():
+            raise FileNotFoundError(
+                f"Embedding file not found: {embeddings_path}"
+            )
+
+        if not metadata_path.is_file():
+            raise FileNotFoundError(
+                f"Metadata file not found: {metadata_path}"
+            )
+
+        # Load metadata.
+        try:
+            with metadata_path.open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Metadata file contains invalid JSON.") from exc
+
+        if not isinstance(metadata, dict):
+            raise ValueError("Metadata must be a JSON object.")
+
+        format_version =  metadata.get("format_version")
+
+        # Validate metadata format.
+        if (
+            not isinstance(format_version, int)
+            or isinstance(format_version, bool)
+            or format_version != 1
+        ):
+            raise ValueError("Unsupported metadata format version.")
+
+        required_fields = {
+            "embedding_dimension",
+            "record_count",
+            "records",
+        }
+
+        if not required_fields.issubset(metadata):
+            raise ValueError("Metadata is missing required fields.")
+
+        records_metadata = metadata["records"]
+        record_count = metadata["record_count"]
+        embedding_dimension = metadata["embedding_dimension"]
+
+        if not isinstance(records_metadata, list):
+            raise ValueError("Metadata records must be a list.")
+
+        if (
+            not isinstance(record_count, int)
+            or isinstance(record_count, bool)
+            or record_count < 0
+        ):
+            raise ValueError("Metadata record count must be non-negative integer.")
+
+        if record_count != len(records_metadata):
+            raise ValueError("Metadata record count does not match records list.")
+
+        # Load embeddings without enabling pickle deserialization
+        try:
+            embeddings = np.load(
+                embeddings_path,
+                allow_pickle=False,
+            )
+
+        except (ValueError, OSError, EOFError) as exc:
+            raise ValueError("Embedding file is invalid or corrupted.") from exc
+
+        # Validate embedding matrix.
+        if embeddings.ndim != 2:
+            raise ValueError("Embeddings must be a 2D matrix.")
+
+        if embeddings.dtype != np.float32:
+            raise ValueError("Embeddings must have float32 dtype.")
+
+        if embeddings.shape[0] != record_count:
+            raise ValueError("Embedding count does not match metadata record count.")
+
+        if not np.isfinite(embeddings).all():
+            raise ValueError("Embeddings contain non-finite values.")
+
+        # Validate empty and populated store dimensions.
+        if record_count == 0:
+            if embedding_dimension is not None:
+                raise ValueError(
+                    "Empty store must have a null embedding dimension."
+                )
+
+            if embeddings.shape != (0,0):
+                raise ValueError(
+                    "Empty store must have an embedding matrix of shape (0,0)."
+                )
+        else:
+            if (
+                not isinstance(embedding_dimension, int)
+                or isinstance(embedding_dimension, bool)
+                or embedding_dimension <= 0
+            ):
+                raise ValueError("Invalid embedding dimension in metadata.")
+
+            if embeddings.shape[1] != embedding_dimension:
+                raise ValueError(
+                    "Embedding dimension does not match metadata."
+                )
+
+            if np.any(np.linalg.norm(embeddings, axis=1) == 0):
+                raise ValueError("Embeddings contain zero vectors.")
+
+        # Reconstruct document chunks and embedding records.
+        reconstructed_records = []
+        seen_chunk_ids = set()
+
+        required_record_fields = {
+            "chunk_id",
+            "document_id",
+            "document_version",
+            "source_filename",
+            "page_number",
+            "chunk_index",
+            "start_char",
+            "end_char",
+            "text",
+        }
+
+        for item in records_metadata:
+            if not isinstance(item, dict):
+                raise ValueError("Each metadata record must be a JSON object.")
+
+            if not required_record_fields.issubset(item):
+                raise ValueError("A metadata record is missing required fields.")
+
+            chunk_id = item["chunk_id"]
+
+            if not isinstance(chunk_id, str) or not chunk_id:
+                raise ValueError("Chunk ID must be a non-empty string.")
+
+            if chunk_id in seen_chunk_ids:
+                raise ValueError("Duplicate chunk IDs found in metadata.")
+
+            seen_chunk_ids.add(chunk_id)
+
+            string_fields = (
+                "document_id",
+                "document_version",
+                "source_filename",
+                "text",
+            )
+
+            if any(
+                not isinstance(item[field], str) or not item[field]
+                for field in string_fields
+            ):
+                raise ValueError("Document metadata string fields must be non-empty.")
+
+            integer_fields = (
+                "page_number",
+                "chunk_index",
+                "start_char",
+                "end_char",
+            )
+
+            if any(
+                not isinstance(item[field], int) or isinstance(item[field], bool)
+                for field in integer_fields
+            ):
+                raise ValueError("Document metadata positions must be integers.")
+
+            if (
+                item["page_number"] < 1
+                or item["chunk_index"] < 0
+                or item["start_char"] < 0
+                or item["end_char"] < item["start_char"]
+            ):
+                raise ValueError("Document metadata contains invalid positions.")
+
+            try:
+                chunk = DocumentChunk(
+                    chunk_id=item["chunk_id"],
+                    document_id=item["document_id"],
+                    document_version=item["document_version"],
+                    source_filename=item["source_filename"],
+                    page_number=item["page_number"],
+                    chunk_index=item["chunk_index"],
+                    start_char=item["start_char"],
+                    end_char=item["end_char"],
+                    text=item["text"],
+                )
+
+                record = EmbeddingRecord(
+                    chunk=chunk,
+                    embedding=embeddings[len(reconstructed_records)],
+                )
+
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "Invalid document metadata or embedding record."
+                ) from exc
+
+            reconstructed_records.append(record)
+
+        # Validate document version consistency.
+        document_versions = {}
+        for record in reconstructed_records:
+            document_id = record.chunk.document_id
+            document_version = record.chunk.document_version
+
+            if (
+                document_id in document_versions
+                and document_versions[document_id] != document_version
+            ):
+                raise ValueError(
+                    "Metadata contains multiple versions of the same document."
+                )
+
+            document_versions[document_id] = document_version
+
+        # Construct the restored store.
+        store = cls()
+
+        store._records = reconstructed_records
+
+        if record_count > 0:
+            store._embeddings = embeddings.copy()
+            store._embedding_dimension = embedding_dimension
+
+        return store

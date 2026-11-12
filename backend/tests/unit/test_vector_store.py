@@ -1,10 +1,11 @@
 import numpy as np
 import pytest
+import json
 
 from backend.app.retrieval.vector_store import LocalVectorStore
 from backend.app.embeddings.schemas import EmbeddingRecord
 from backend.app.ingestion.schemas import DocumentChunk
-from backend.app.retrieval.vector_store import LocalVectorStore
+
 
 def test_vector_store_initialization():
     store = LocalVectorStore()
@@ -380,11 +381,11 @@ def test_replace_document_rejects_zero_embedding_without_modifying_store():
 
     replacement = create_embedding_record(
         chunk_id="chunk-2",
-        document_id="v2",
+        document_id="doc-1",
         embedding=[0.0, 0.0, 0.0],
     )
 
-    with pytest.raises(ValueError, match="All replacement records must belong to the specified document."):
+    with pytest.raises(ValueError, match="Zero embeddings"):
         store.replace_document("doc-1", [replacement])
 
     assert len(store._records) == 1
@@ -393,3 +394,221 @@ def test_replace_document_rejects_zero_embedding_without_modifying_store():
         store._embeddings[0],
         original_record.embedding,
     )
+
+def test_save_and_load_populated_store(tmp_path):
+    store = LocalVectorStore()
+
+    records = [
+        create_embedding_record(
+            chunk_id="chunk-1",
+            document_id="doc-1",
+            embedding=[1.0, 0.0, 0.0],
+        ),
+        create_embedding_record(
+            chunk_id="chunk-2",
+            document_id="doc-1",
+            embedding=[0.0, 1.0, 0.0],
+        ),
+        create_embedding_record(
+            chunk_id="chunk-3",
+            document_id="doc-2",
+            document_version="v2",
+            embedding=[0.0, 0.0, 1.0],
+        ),
+    ]
+
+    store.add(records)
+    store.save(tmp_path)
+
+    loaded_store = LocalVectorStore.load(tmp_path)
+
+    assert len(loaded_store._records) == 3
+    assert loaded_store._embedding_dimension == 3
+
+    assert loaded_store._embeddings.shape == (3, 3)
+    assert loaded_store._embeddings.dtype == np.float32
+
+    for original, loaded in zip(
+        store._records,
+        loaded_store._records,
+    ):
+        assert original.chunk == loaded.chunk
+        np.testing.assert_array_equal(
+            original.embedding,
+            loaded.embedding,
+        )
+
+    np.testing.assert_array_equal(
+        store._embeddings,
+        loaded_store._embeddings,
+    )
+
+
+def test_save_and_load_empty_store(tmp_path):
+    store = LocalVectorStore()
+
+    store.save(tmp_path)
+
+    loaded_store = LocalVectorStore.load(tmp_path)
+
+    assert loaded_store._records == []
+    assert loaded_store._embeddings is None
+    assert loaded_store._embedding_dimension is None
+
+
+def test_load_raises_error_when_embeddings_file_is_missing(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_raises_error_when_metadata_file_is_missing(tmp_path):
+    store = LocalVectorStore()
+    store.save(tmp_path)
+
+    (tmp_path / "metadata.json").unlink()
+
+    with pytest.raises(FileNotFoundError):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_raises_error_for_invalid_json(tmp_path):
+    store = LocalVectorStore()
+    store.save(tmp_path)
+
+    (tmp_path / "metadata.json").write_text(
+        "{invalid json",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="invalid JSON"):
+        LocalVectorStore.load(tmp_path)
+
+
+def update_metadata(tmp_path, update):
+    metadata_path = tmp_path / "metadata.json"
+
+    metadata = json.loads(
+        metadata_path.read_text(encoding="utf-8")
+    )
+
+    update(metadata)
+
+    metadata_path.write_text(
+        json.dumps(metadata),
+        encoding="utf-8",
+    )
+
+
+def test_load_rejects_unsupported_format_version(tmp_path):
+    store = LocalVectorStore()
+    store.save(tmp_path)
+
+    update_metadata(
+        tmp_path,
+        lambda metadata: metadata.update({"format_version": 2}),
+    )
+
+    with pytest.raises(ValueError, match="format version"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_missing_required_metadata_fields(tmp_path):
+    store = LocalVectorStore()
+    store.save(tmp_path)
+
+    update_metadata(
+        tmp_path,
+        lambda metadata: metadata.pop("records"),
+    )
+
+    with pytest.raises(ValueError, match="missing required fields"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_record_count_mismatch(tmp_path):
+    store = LocalVectorStore()
+    store.add([create_embedding_record()])
+    store.save(tmp_path)
+
+    update_metadata(
+        tmp_path,
+        lambda metadata: metadata.update({"record_count": 5}),
+    )
+
+    with pytest.raises(ValueError, match="record count"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_embedding_dimension_mismatch(tmp_path):
+    store = LocalVectorStore()
+    store.add([create_embedding_record()])
+    store.save(tmp_path)
+
+    update_metadata(
+        tmp_path,
+        lambda metadata: metadata.update({"embedding_dimension": 5}),
+    )
+
+    with pytest.raises(ValueError, match="dimension"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_duplicate_chunk_ids(tmp_path):
+    store = LocalVectorStore()
+
+    store.add([
+        create_embedding_record(
+            chunk_id="chunk-1",
+            embedding=[1.0, 0.0, 0.0],
+        ),
+        create_embedding_record(
+            chunk_id="chunk-2",
+            embedding=[0.0, 1.0, 0.0],
+        ),
+    ])
+
+    store.save(tmp_path)
+
+    def duplicate_ids(metadata):
+        metadata["records"][1]["chunk_id"] = "chunk-1"
+
+    update_metadata(tmp_path, duplicate_ids)
+
+    with pytest.raises(ValueError, match="Duplicate chunk IDs"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_non_finite_embeddings(tmp_path):
+    store = LocalVectorStore()
+    store.add([create_embedding_record()])
+    store.save(tmp_path)
+
+    embeddings = np.load(
+        tmp_path / "embeddings.npy",
+        allow_pickle=False,
+    )
+
+    embeddings[0, 0] = np.nan
+
+    np.save(tmp_path / "embeddings.npy", embeddings)
+
+    with pytest.raises(ValueError, match="non-finite"):
+        LocalVectorStore.load(tmp_path)
+
+
+def test_load_rejects_zero_embeddings(tmp_path):
+    store = LocalVectorStore()
+    store.add([create_embedding_record()])
+    store.save(tmp_path)
+
+    embeddings = np.load(
+        tmp_path / "embeddings.npy",
+        allow_pickle=False,
+    )
+
+    embeddings[0] = 0.0
+
+    np.save(tmp_path / "embeddings.npy", embeddings)
+
+    with pytest.raises(ValueError, match="zero vectors"):
+        LocalVectorStore.load(tmp_path)
