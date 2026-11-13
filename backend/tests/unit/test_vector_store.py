@@ -612,3 +612,116 @@ def test_load_rejects_zero_embeddings(tmp_path):
 
     with pytest.raises(ValueError, match="zero vectors"):
         LocalVectorStore.load(tmp_path)
+
+def create_search_store():
+    """Create a small vector store with known similarity scores."""
+
+    records = [
+        create_embedding_record(
+            chunk_id="chunk-1",
+            document_id="doc-1",
+            embedding=[1.0, 0.0, 0.0],
+        ),
+        create_embedding_record(
+            chunk_id="chunk-2",
+            document_id="doc-1",
+            embedding=[0.0, 1.0, 0.0],
+        ),
+        create_embedding_record(
+            chunk_id="chunk-3",
+            document_id="doc-1",
+            embedding=[0.8, 0.6, 0.0],
+        ),
+    ]
+
+    store = LocalVectorStore()
+    store.add(records)
+
+    return store, records
+
+def test_search_returns_results_in_descending_similarity_order():
+    store, records = create_search_store()
+
+    results = store.search(
+        query_vector=np.array([1.0, 0.0, 0.0]),
+        top_k=3,
+    )
+
+    assert results[0].chunk == records[0].chunk
+    assert results[1].chunk == records[2].chunk
+    assert results[2].chunk == records[1].chunk
+
+    assert results[0].score == pytest.approx(1.0)
+    assert results[1].score == pytest.approx(0.8)
+    assert results[2].score == pytest.approx(0.0)
+
+def test_search_respects_top_k():
+    store, records = create_search_store()
+
+    results = store.search(
+        query_vector=np.array([1.0, 0.0, 0.0]),
+        top_k=1,
+    )
+
+    assert len(results) == 1
+    assert results[0].chunk == records[0].chunk
+
+def test_search_returns_all_results_when_top_k_exceeds_record_count():
+    store, records = create_search_store()
+
+    results = store.search(
+        query_vector=np.array([1.0, 0.0, 0.0]),
+        top_k=10,
+    )
+
+    assert len(results) == len(records)
+
+def test_search_returns_empty_list_for_empty_store():
+    store = LocalVectorStore()
+
+    results = store.search(
+        query_vector=np.array([1.0, 0.0, 0.0]),
+        top_k=5,
+    )
+
+    assert results == []
+
+@pytest.mark.parametrize("top_k", [0, -1])
+def test_search_rejects_non_positive_top_k(top_k):
+    store, _ = create_search_store()
+
+    with pytest.raises(ValueError):
+        store.search(
+            query_vector=np.array([1.0, 0.0, 0.0]),
+            top_k=top_k,
+        )
+
+@pytest.mark.parametrize("top_k", [1.5, "5", True])
+def test_search_rejects_invalid_top_k_type(top_k):
+    store, _ = create_search_store()
+
+    with pytest.raises(TypeError):
+        store.search(
+            query_vector=np.array([1.0, 0.0, 0.0]),
+            top_k=top_k,
+        )
+
+@pytest.mark.parametrize(
+    "query_vector",
+    [
+        np.array([1.0, 0.0]), # Wrong dimension
+        np.array([[1.0, 0.0, 0.0]]), # 2D vectore
+        np.array([np.nan, 0.0, 0.0]), # Nan
+        np.array([np.inf, 0.0, 0.0]), # Infinity
+        np.array([0.0, 0.0, 0.0]), # Zero vector
+    ],
+)
+def test_search_rejects_invalid_query_vectors(query_vector):
+    store, _ = create_search_store()
+
+
+    with pytest.raises(ValueError):
+        store.search(
+            query_vector=query_vector,
+            top_k=3,
+        )

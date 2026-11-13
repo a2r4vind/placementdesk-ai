@@ -584,3 +584,59 @@ class LocalVectorStore:
             store._embedding_dimension = embedding_dimension
 
         return store
+
+    def search(
+            self,
+            query_vector: np.ndarray,
+            top_k: int = 5,
+    ) -> list[RetrievalResult]:
+        """
+        Retrieve the most similar document chunks for a query embedding.
+
+        Args:
+            query_vector: A 1D query embedding.
+            top_k: Maximum number of results to return.
+
+        Returns:
+            A list of RetrievalResult objects sorted by descending cosine similarity.
+
+        Raises:
+            TypeError: If top_k is not an integer.
+            ValueError: If top_k is not positive or the query vector is invalid or has an incompatible dimension.
+        """
+
+        # Validate top_k.
+        if isinstance(top_k, bool) or not isinstance(top_k, int):
+            raise TypeError("top_k must be an integer.")
+
+        if top_k <= 0:
+            raise ValueError("top_k must be greater than zero.")
+
+        # An empty store has nothing to search.
+        if not self._records:
+            return []
+
+        # Ensure the embedding matrix is available.
+        if self._embeddings is None:
+            raise ValueError("Embedding matrix is not initialized.")
+
+        # Calculate cosine similarity between the query and all stored vectors.
+        scores = cosine_similarity(
+            query_vector,
+            self._embeddings,
+        )
+
+        # Rank results by descending similarity.
+        # Stable sorting preserves insertion order for equal scores.
+        ranked_indices = np.argsort(-scores, kind="stable")[:top_k]
+
+        # Constructed retrieval results.
+        results = [
+            RetrievalResult(
+                chunk=self._records[int(index)].chunk,
+                score=float(scores[index]),
+            )
+            for index in ranked_indices
+        ]
+
+        return results
