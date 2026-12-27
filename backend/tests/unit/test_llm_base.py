@@ -28,6 +28,9 @@ class MockLLMClient:
             finish_reason="stop",
         )
 
+    async def close(self) -> None:
+        pass
+
 def test_mock_client_satisfies_llm_protocol():
     client = MockLLMClient()
 

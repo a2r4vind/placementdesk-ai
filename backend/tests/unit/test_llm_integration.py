@@ -25,6 +25,9 @@ class MockLLMClient:
             finish_reason="stop",
         )
 
+    async def close(self) -> None:
+        pass
+
 def test_llm_settings_and_client_initialization():
     settings = LLMSettings(_env_file=None)
     client = MockLLMClient(settings)

@@ -7,9 +7,6 @@ class LLMClient(Protocol):
     """
     Provider-independent interface for asynchronous
     Large Language Model (LLM) generation.
-
-    Any provider implementation that exposes a compatible 
-    generate() method can satisfy this protocol.
     """
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
@@ -23,4 +20,10 @@ class LLMClient(Protocol):
             Normalized LLMResponse containing generated content and provider metadata.
         """
 
+        ...
+
+    async def close(self) -> None:
+        """
+        Release provider client resources.
+        """
         ...
