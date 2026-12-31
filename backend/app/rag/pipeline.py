@@ -96,6 +96,7 @@ class RAGPipeline:
         )
 
         # Step 5: Generate an answer asynchronously.
+        # Provider exceptions intentionally propagate unchanged.
         llm_response = await self.llm_client.generate(llm_request)
 
         if not isinstance(llm_response, LLMResponse):
@@ -116,7 +117,12 @@ class RAGPipeline:
 
         # Step 8: Safely abstain if any citation is invalid.
         # Never return a partially trusted generated answer.
+        # Never return an answer containing unverified citations.
         if not validation_result.valid:
+            return self._build_abstention_response()
+
+        # Normalize explicit LLM abstentions.
+        if validation_result.answer.abstain:
             return self._build_abstention_response()
 
         # Step 9: Build the final response.
@@ -128,6 +134,11 @@ class RAGPipeline:
     @staticmethod
     def _parse_generated_answer(content: str) -> GeneratedAnswer:
         """Parse and validate JSON returned by the LLM."""
+
+        if not isinstance(content, str):
+            raise RAGResponseError(
+                "LLM response content must be a string."
+            )
 
         try:
             parsed_content = json.loads(content)

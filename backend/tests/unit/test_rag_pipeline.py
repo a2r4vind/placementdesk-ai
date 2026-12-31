@@ -10,7 +10,7 @@ from backend.app.rag.context_builder import ContextBuilder
 from backend.app.rag.exceptions import RAGResponseError
 from backend.app.rag.pipeline import RAGPipeline
 from backend.app.rag.prompt_builder import PromptBuilder
-from backend.app.rag.schemas import RAGResponse, RAGContext
+from backend.app.rag.schemas import RAGResponse, RAGContext, ContextItem
 from backend.app.ingestion.schemas import DocumentChunk
 from backend.app.retrieval.schemas import RetrievalResult
 
@@ -153,7 +153,7 @@ async def test_run_returns_llm_abstention(retrieval_results):
 
     result = await pipeline.run("What is the placement deadline?")
 
-    assert result.answer == "The supplied evidence is insufficient."
+    assert result.answer == RAGPipeline.ABSTENTION_MESSAGE
     assert result.citations == []
     assert result.abstained is True
     llm_client.generate.assert_awaited_once()
@@ -457,3 +457,70 @@ async def test_run_propagates_retrieval_errors():
         await pipeline.run("What are the eligibility criteria?")
 
     llm_client.generate.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_explicit_llm_abstention_returns_standardized_response():
+    context = RAGContext(
+        items=[
+            ContextItem(
+                citation_id="chunk-1",
+                chunk_id="chunk-1",
+                source_filename="test.pdf",
+                document_id="doc-1",
+                document_version="v1",
+                page_number=1,
+                text="Test evidence.",
+                score=0.85,
+            )
+        ]
+    )
+
+    retriever = Mock()
+    retriever.retrieve.return_value = [Mock()]
+
+    context_builder = Mock()
+    context_builder.build.return_value = context
+
+    prompt_builder = Mock()
+    prompt_builder.build.return_value = Mock()
+
+    llm_client = Mock()
+    llm_client.generate = AsyncMock(
+        return_value=LLMResponse(
+            content=json.dumps(
+                {
+                    "answer": "I cannot answer this question.",
+                    "citation_ids": ["chunk-1"],
+                    "abstain": True,
+                }
+            ),
+            provider="groq",
+            model="test-model",
+        )
+    )
+
+    pipeline = RAGPipeline(
+        retriever=retriever,
+        llm_client=llm_client,
+        context_builder=context_builder,
+        prompt_builder=prompt_builder,
+        citation_validator=CitationValidator(),
+    )
+
+    response = await pipeline.run("What does the document say?")
+
+    assert response.abstained is True
+    assert response.answer == RAGPipeline.ABSTENTION_MESSAGE
+    assert response.citations == []
+
+    llm_client.generate.assert_awaited_once()
+
+
+def test_parse_generated_answer_rejects_non_string_content():
+
+    with pytest.raises(
+        RAGResponseError,
+        match="content must be a string",
+    ):
+        RAGPipeline._parse_generated_answer(None)
