@@ -3,7 +3,10 @@ from pydantic import SecretStr, ValidationError
 
 from backend.app.llm.config import LLMSettings
 
-def test_default_settings():
+def test_default_settings(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+
     settings = LLMSettings(_env_file=None)
 
     assert settings.provider == "groq"

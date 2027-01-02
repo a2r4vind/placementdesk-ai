@@ -1,0 +1,201 @@
+{
+  "dataset_name": "haystek_placement_document",
+  "dataset_version": "1.0.0",
+  "cases": [
+    {
+      "id": "HAY-001",
+      "query": "What is the company name?",
+      "answerable": true,
+      "relevant_chunk_ids": ["8d83890c2feb69eddf96fa73"],
+      "expected_answer": "The company is Haystek Technologies.",
+      "expected_facts": ["Haystek Technologies"],
+      "expected_citation_ids": ["8d83890c2feb69eddf96fa73"]
+    },
+    {
+      "id": "HAY-002",
+      "query": "What is the minimum eligibility percentage?",
+      "answerable": true,
+      "relevant_chunk_ids": ["8d83890c2feb69eddf96fa73"],
+      "expected_answer": "The minimum eligibility requirement is 70%.",
+      "expected_facts": ["70%"],
+      "expected_citation_ids": ["8d83890c2feb69eddf96fa73"]
+    },
+    {
+      "id": "HAY-003",
+      "query": "Which educational qualifications are mentioned?",
+      "answerable": true,
+      "relevant_chunk_ids": ["8d83890c2feb69eddf96fa73"],
+      "expected_answer": "MCA, IMCA, MSc. IT, and NLJIET are mentioned.",
+      "expected_facts": ["MCA", "IMCA", "MSc. IT", "NLJIET"],
+      "expected_citation_ids": ["8d83890c2feb69eddf96fa73"]
+    },
+    {
+      "id": "HAY-004",
+      "query": "What is the job profile?",
+      "answerable": true,
+      "relevant_chunk_ids": ["8d83890c2feb69eddf96fa73"],
+      "expected_answer": "The job profile is AI/ML interns.",
+      "expected_facts": ["AI/ML interns"],
+      "expected_citation_ids": ["8d83890c2feb69eddf96fa73"]
+    },
+    {
+      "id": "HAY-005",
+      "query": "Which computer vision tasks are mentioned?",
+      "answerable": true,
+      "relevant_chunk_ids": [
+        "8d83890c2feb69eddf96fa73",
+        "14ae2f5ee5fd671183ae7d82"
+      ],
+      "expected_answer": "The tasks include object detection, image classification, and segmentation.",
+      "expected_facts": [
+        "object detection",
+        "image classification",
+        "segmentation"
+      ],
+      "expected_citation_ids": [
+        "8d83890c2feb69eddf96fa73"
+      ]
+    },
+    {
+      "id": "HAY-006",
+      "query": "Which deep learning frameworks are mentioned?",
+      "answerable": true,
+      "relevant_chunk_ids": [
+        "14ae2f5ee5fd671183ae7d82",
+        "cc804993bc0f9449bb23f147"
+      ],
+      "expected_answer": "PyTorch and TensorFlow are mentioned as frameworks.",
+      "expected_facts": ["PyTorch", "TensorFlow"],
+      "expected_citation_ids": [
+        "14ae2f5ee5fd671183ae7d82"
+      ]
+    },
+    {
+      "id": "HAY-007",
+      "query": "Which model evaluation metrics are mentioned?",
+      "answerable": true,
+      "relevant_chunk_ids": ["14ae2f5ee5fd671183ae7d82"],
+      "expected_answer": "Accuracy, precision, recall, and mAP are mentioned.",
+      "expected_facts": ["accuracy", "precision", "recall", "mAP"],
+      "expected_citation_ids": ["14ae2f5ee5fd671183ae7d82"]
+    },
+    {
+      "id": "HAY-008",
+      "query": "What skills are required for the internship?",
+      "answerable": true,
+      "relevant_chunk_ids": ["cc804993bc0f9449bb23f147"],
+      "expected_answer": "Required skills include Python, deep learning frameworks, computer vision libraries, machine learning fundamentals, analytical skills, communication, and teamwork.",
+      "expected_facts": [
+        "Python",
+        "PyTorch",
+        "TensorFlow",
+        "OpenCV",
+        "scikit-image",
+        "machine learning",
+        "communication",
+        "teamwork"
+      ],
+      "expected_citation_ids": ["cc804993bc0f9449bb23f147"]
+    },
+    {
+      "id": "HAY-009",
+      "query": "What is the monthly stipend?",
+      "answerable": true,
+      "relevant_chunk_ids": ["cc804993bc0f9449bb23f147"],
+      "expected_answer": "The stipend is 8k to 15k per month.",
+      "expected_facts": ["8k to 15k per month"],
+      "expected_citation_ids": ["cc804993bc0f9449bb23f147"]
+    },
+    {
+      "id": "HAY-010",
+      "query": "What is the internship duration?",
+      "answerable": true,
+      "relevant_chunk_ids": [
+        "cc804993bc0f9449bb23f147",
+        "eb9896a8974712d238daca6a"
+      ],
+      "expected_answer": "The internship duration is 3-6 months.",
+      "expected_facts": ["3-6 months"],
+      "expected_citation_ids": [
+        "cc804993bc0f9449bb23f147"
+      ]
+    },
+    {
+      "id": "HAY-011",
+      "query": "Where is the internship located?",
+      "answerable": true,
+      "relevant_chunk_ids": [
+        "cc804993bc0f9449bb23f147",
+        "eb9896a8974712d238daca6a"
+      ],
+      "expected_answer": "The internship location is Hyderabad.",
+      "expected_facts": ["Hyderabad"],
+      "expected_citation_ids": [
+        "cc804993bc0f9449bb23f147"
+      ]
+    },
+    {
+      "id": "HAY-012",
+      "query": "What is the registration deadline?",
+      "answerable": true,
+      "relevant_chunk_ids": ["eb9896a8974712d238daca6a"],
+      "expected_answer": "The registration deadline is 2:00 PM by 20th June, 2026.",
+      "expected_facts": ["2:00 PM", "20th June, 2026"],
+      "expected_citation_ids": ["eb9896a8974712d238daca6a"]
+    },
+    {
+      "id": "HAY-013",
+      "query": "What is the registration link?",
+      "answerable": true,
+      "relevant_chunk_ids": ["eb9896a8974712d238daca6a"],
+      "expected_answer": "The registration link is https://forms.gle/4fCeNhKeMzFWikZP6.",
+      "expected_facts": ["https://forms.gle/4fCeNhKeMzFWikZP6"],
+      "expected_citation_ids": ["eb9896a8974712d238daca6a"]
+    },
+    {
+      "id": "HAY-014",
+      "query": "What are the interview rounds?",
+      "answerable": false,
+      "relevant_chunk_ids": [],
+      "expected_answer": null,
+      "expected_facts": [],
+      "expected_citation_ids": []
+    },
+    {
+      "id": "HAY-015",
+      "query": "What is the exact office street address?",
+      "answerable": false,
+      "relevant_chunk_ids": [],
+      "expected_answer": null,
+      "expected_facts": [],
+      "expected_citation_ids": []
+    },
+    {
+      "id": "HAY-016",
+      "query": "Does the company provide accommodation?",
+      "answerable": false,
+      "relevant_chunk_ids": [],
+      "expected_answer": null,
+      "expected_facts": [],
+      "expected_citation_ids": []
+    },
+    {
+      "id": "HAY-017",
+      "query": "What is the exact selection process?",
+      "answerable": false,
+      "relevant_chunk_ids": [],
+      "expected_answer": null,
+      "expected_facts": [],
+      "expected_citation_ids": []
+    },
+    {
+      "id": "HAY-018",
+      "query": "What is the company's employee count?",
+      "answerable": false,
+      "relevant_chunk_ids": [],
+      "expected_answer": null,
+      "expected_facts": [],
+      "expected_citation_ids": []
+    }
+  ]
+}
